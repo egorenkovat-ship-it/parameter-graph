@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Система с параметром — интерактивный график</title>
+<!--
+  ============================================================
+  交互动图模板（纯 SVG，零外部依赖）
+  用法：复制本文件 → 只改「A. 配置区」和「B. 数学区」→ 完成
+  「C. 引擎区」不要改，它负责样式、控件、动画、读数渲染
+  ============================================================
+-->
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --ink:#1d1d1f; --sub:#6e6e73;
+    --line:#e6e6ea; --blue:#0a84ff; --red:#ff3b30; --green:#34c759;
+    --track:#e9e9ee; --amber:#ff9500; --purple:#5e5ce6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{background:linear-gradient(135deg,#0a84ff,#5e5ce6);color:#fff;padding:22px 32px 20px}
+  header h1{margin:0 0 4px;font-size:19px;font-weight:600;letter-spacing:.2px}
+  header p{margin:0;opacity:.88;font-size:13px}
+  .wrap{max-width:1000px;margin:18px auto 40px;padding:0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.045)}
+  .prob{font-size:14px;line-height:1.95;color:#3a3a3c}
+  .prob b{color:var(--ink)}
+
+  #stage{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 4px 2px;overflow:hidden}
+  #stage svg{display:block;width:100%;height:auto}
+
+  .ctrl{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px}
+  .tval{font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;min-width:110px}
+  .tval span{color:var(--blue)}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;flex:1;min-width:200px;height:6px;border-radius:3px;
+    background:var(--track);outline:none;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;
+    border:2px solid var(--blue);box-shadow:0 1px 4px rgba(0,0,0,.18);cursor:grab;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--blue);
+    box-shadow:0 1px 4px rgba(0,0,0,.18);cursor:grab;
+  }
+
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .btns:empty{display:none}
+  button{
+    font-family:inherit;font-size:12.5px;padding:6px 13px;border-radius:9px;
+    border:1px solid var(--line);background:#fff;color:#3a3a3c;cursor:pointer;
+    transition:.15s;
+  }
+  button:hover{background:#f2f2f7;border-color:#d0d0d6}
+  button:active{transform:scale(.97)}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  button.primary:hover{background:#0077e6;border-color:#0077e6}
+  button.hit{border-color:var(--green);color:#1f8a3b}
+  button.hit:hover{background:#e8f9ed}
+
+  .readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px}
+  .readout:empty{display:none}
+  .ro{background:#fafafc;border:1px solid var(--line);border-radius:11px;padding:10px 13px}
+  .ro .k{font-size:11.5px;color:var(--sub);letter-spacing:.3px}
+  .ro .v{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:1px;transition:color .12s}
+  .ro .v.blue{color:var(--blue)} .ro .v.red{color:var(--red)}
+  .ro .v.green{color:#1f8a3b} .ro .v.amber{color:var(--amber)} .ro .v.purple{color:var(--purple)}
+
+  .note{font-size:12.5px;color:var(--sub);margin-top:2px}
+  .ans{font-size:13.5px;line-height:2}
+  .ans code{background:#f2f2f7;padding:1px 6px;border-radius:5px;font-size:12.5px;color:#c2410c}
+  @media (max-width:640px){
+    header{padding:18px 20px}
+    .wrap{padding:0 12px}
+    .card{padding:14px 15px}
+  }
+
+  :root{--bg:#f5f3fa;--ink:#20243c;--sub:#575e74;--line:#ded9ee;--blue:#244da2;--red:#c33548;--purple:#6043a4;}
+  header{background:#34225a;padding:18px 24px}
+  header h1{font-size:clamp(19px,3.5vw,25px);line-height:1.2}
+  header p{font-size:14px;margin-top:6px}
+  .wrap{max-width:680px;margin:15px auto 30px;padding:0 14px}
+  .card{padding:12px 14px;border-radius:12px}
+  .prob{font-size:15px;line-height:1.45}
+  .system{display:flex;align-items:center;gap:10px;margin:9px 0 12px;font:18px/1.5 Georgia,serif}
+  .brace{font-size:54px;line-height:1;font-weight:400}
+  .legend{display:flex;column-gap:16px;row-gap:7px;flex-wrap:wrap;font-size:13px;color:#41465a}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .swatch{width:23px;height:3px;border-radius:5px;display:inline-block;background:#244da2}
+  .swatch.red{background:#dc384b}
+  .swatch.dot{height:10px;width:10px;border-radius:50%;background:#194da7}
+  #stage{border:2px solid #8e76c3;border-radius:10px;max-width:448px;margin:0 auto;padding:2px}
+  .ctrl{margin-top:12px;gap:9px}
+  .tval{min-width:82px;font-size:19px}
+  input[type=range]{min-width:120px;touch-action:pan-y;height:8px}
+  input[type=range]::-webkit-slider-thumb{width:26px;height:26px;border:3px solid #6043a4}
+  input[type=range]::-moz-range-thumb{width:24px;height:24px;border:3px solid #6043a4}
+  button{min-height:40px;font-size:14px;border-color:#d9d1ed;color:#514080}
+  button.hit{border-color:#c6b9e6;color:#514080}
+  button.hit:hover{background:#f2eefd}
+  button.primary{background:#6043a4;border-color:#6043a4}
+  button.primary:hover{background:#4b328e}
+  .btns{gap:6px;margin-top:9px}
+  .readout{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .ro{padding:9px;background:#f7f5fc}
+  .ro .k{font-size:12px;line-height:1.25;min-height:30px}
+  .ro .v{font-size:25px;line-height:1.12}
+  .equation{font:16px/1.4 Georgia,serif;margin:10px 0 4px;color:#a52b40}
+  .note{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+  .ans{font-size:14px;line-height:1.55}
+  summary{font-weight:600;color:#6043a4;cursor:pointer;padding:3px 0}
+  @media (max-width:470px){
+    .wrap{padding:0 8px;margin-top:8px}.card{padding:10px 9px;margin-bottom:9px}
+    header{padding:13px 12px}.ctrl{gap:9px}.ctrl button{width:100%;min-height:42px}
+    .system{font-size:17px}.legend{font-size:12px;column-gap:10px}
+    .ro .k{font-size:11.5px}.ro{padding:7px}.btns button{flex:1 1 29%;padding:5px}
+  }
+
+</style>
+</head>
+<body>
+<header>
+  <h1 id="hTitle"></h1>
+  <p id="hSub"></p>
+</header>
+
+<div class="wrap">
+  <div class="card"><div class="prob" id="probBox"></div></div>
+
+  <div class="card">
+    <div id="stage">
+      <svg id="svg" viewBox="0 0 920 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Гипербола и пучок прямых с параметром a">
+        <defs>
+          <marker id="arwG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#34c759"/>
+          </marker>
+          <marker id="arwGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#8e8e93"/>
+          </marker>
+        </defs>
+        <g id="layerStatic"></g>
+        <g id="layerDynamic"></g>
+      </svg>
+    </div>
+    <div class="ctrl">
+      <div class="tval"><span id="pSym">t</span> = <span id="pVal">0.0</span> <span id="pUnit"></span></div>
+      <input id="slider" aria-label="Параметр a" type="range" min="0" max="10" step="0.05" value="0">
+      <button id="play" class="primary">Воспроизвести</button>
+    </div>
+    <div class="btns" id="jumps" aria-label="Особые значения параметра"></div><div id="equation" class="equation"></div><div class="note" id="outside"></div><div class="note" id="coords" aria-live="polite"></div>
+  </div>
+
+  <div class="card readout" id="readoutBox"></div>
+
+  <div class="card"><div class="ans" id="ansBox"></div></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ══════════════════════════════════════════════════════════
+   A. 配置区 —— 每题修改
+   ══════════════════════════════════════════════════════════ */
+var CONFIG = {
+  title: 'Система уравнений с параметром',
+  subtitle: 'Задача № 14 · Меняй a и наблюдай за пересечениями',
+  view: { W:430, H:560, xmin:-1.5, xmax:4, ymin:-4, ymax:4.5,
+          padl:23, padr:23, padt:18, padb:20, uniform:true },
+  param: { sym:'a', unit:'', min:-1, max:3, step:0.005, start:0.25 },
+  playSpeed: 0.4,
+  problem: '<b>Найдите все значения a, при которых система имеет ровно одно решение.</b><div class="system"><span class="brace">{</span><span>2x + 2ay + a − 3 = 0,<br>x·|y| + 2x − 3 = 0.</span></div><div class="legend"><span><i class="swatch blue"></i> x(|y| + 2) = 3</span><span><i class="swatch red"></i> Прямая с параметром a</span><span><i class="swatch dot"></i> Решения системы</span></div>',
+  answer: '<details><summary>Проверить ответ и объяснение</summary><p><b>Ответ:</b> a ∈ (−∞; 0] ∪ (1/3; +∞).</p><p>Прямые пучка проходят через P(1,5; −0,5). При a = 0 прямая вертикальна: x = 1,5. При увеличении положительного a ордината y = −0,5 + (1,5 − x)/a уменьшается при 0 &lt; x &lt; 1,5.</p><p>Для верхней ветви получаем F(x) = 2x² − (3a + 3)x + 6a = 0, где 0 &lt; x ≤ 1,5. При a &gt; 0 значения F(0) = 6a и F(1,5) = 1,5a положительны. Два корня внутри промежутка существуют, если абсцисса вершины (3a + 3)/4 находится внутри него и D = 9(a − 3)(a − 1/3) &gt; 0. Это даёт 0 &lt; a &lt; 1/3. При a = 1/3 касание в K(1; 1).</p><p>При a &gt; 0 нижняя ветвь возрастает, прямая убывает: они пересекаются ровно один раз (у x = 0 нижняя ветвь стремится к −∞, а при x = 1,5 она выше прямой). При a &lt; 0 прямая на всём допустимом промежутке ниже оси Ox, а для нижней ветви Q(x) = 2x² + (5a − 3)x − 6a. Q(0) &gt; 0 и Q(1,5) &lt; 0, поэтому один корень лежит внутри, а второй правее 1,5.</p><p>Число решений: при a ≤ 0 или a &gt; 1/3 — одно; при 0 &lt; a &lt; 1/3 — три; при a = 1/3 — два.</p></details>',
+  readouts: [
+    { id:'rAll', label:'Решений системы', cls:'blue' },
+    { id:'rUpper', label:'Верхняя ветвь (y ≥ 0)', cls:'purple' },
+    { id:'rLower', label:'Нижняя ветвь (y < 0)', cls:'red' }
+  ],
+  jumps: [
+    { label:'a = −0,25', value:-0.25 },
+    { label:'a = 0', value:0 },
+    { label:'a = 0,25', value:0.25 },
+    { label:'a = 1/3', value:1/3 },
+    { label:'a = 0,5', value:0.5 },
+    { label:'a = 3', value:3 }
+  ]
+};
+
+/* ══════════════════════════════════════════════════════════
+   B. 数学区 —— 每题的核心，按题型重写
+
+   约定：
+     stateAt(t)              → 返回该参数时刻的所有数学量（纯计算，别碰 DOM）
+     buildStatic(g, M)       → 画不动的东西：坐标系、已知图形、标注
+     buildDynamic(g, M)      → 创建会动的 SVG 元素，返回句柄对象
+     renderFrame(t, s, D, M) → 更新 SVG 元素，返回 {读数id: 文本}
+   ══════════════════════════════════════════════════════════ */
+
+// —— 每题改这里：把参数 t 换成所有需要的量 ——
+function roots(b,c){
+  var dis=b*b-8*c;
+  if(dis < -1e-10) return [];
+  if(Math.abs(dis)<1e-10) return [-b/4];
+  var q=-0.5*(b+(b>=0?1:-1)*Math.sqrt(dis));
+  return [q/2,c/q];
+}
+function stateAt(t){
+  if(t===0) return {points:[{x:1.5,y:0}],upper:1,lower:0};
+  var upper=roots(-3*t-3,6*t).filter(function(x){return x>0 && x<=1.5+1e-12;}).map(function(x){return {x:x,y:3/x-2};});
+  var lower=roots(5*t-3,-6*t).filter(function(x){return x>0 && x<1.5;}).map(function(x){return {x:x,y:2-3/x};});
+  return {points:upper.concat(lower),upper:upper.length,lower:lower.length};
+}
+function fmt(n,precision){
+  if(Math.abs(n)<1e-10) n=0;
+  return Number(n.toFixed(precision===undefined?3:precision)).toLocaleString('ru-RU',{maximumFractionDigits:precision===undefined?3:precision}).replace('-', '−');
+}
+function buildStatic(g,M){
+  var v=CONFIG.view;
+  var l=M.MX(v.xmin),r=M.MX(v.xmax),top=M.MY(v.ymax),bottom=M.MY(v.ymin);
+  function txt(x,y,s,attrs){
+    var a={x:x,y:y,fill:'#334155','font-size':15,'font-weight':500,'font-family':'system-ui,sans-serif'};
+    Object.assign(a,attrs||{});
+    var n=el('text',a,g); n.textContent=s;return n;
+  }
+  el('rect',{x:l,y:top,width:r-l,height:bottom-top,fill:'#fff',stroke:'#b8a5e7','stroke-width':1.3,rx:2},g);
+  for(var x=Math.ceil(v.xmin*2)/2;x<=v.xmax;x+=.5){
+    if(x===0)continue;
+    line(g,M.MX(x),top,M.MX(x),bottom,Number.isInteger(x)?'#e4e2ef':'#f0eef7',1);
+  }
+  for(var y=Math.ceil(v.ymin*2)/2;y<=v.ymax;y+=.5){
+    if(y===0)continue;
+    line(g,l,M.MY(y),r,M.MY(y),Number.isInteger(y)?'#e4e2ef':'#f0eef7',1);
+  }
+  line(g,l,M.MY(0),r,M.MY(0),'#222b3c',1.9);
+  line(g,M.MX(0),bottom,M.MX(0),top,'#222b3c',1.9);
+  el('path',{d:'M'+(r-9)+','+(M.MY(0)-4)+' L'+r+','+M.MY(0)+' L'+(r-9)+','+(M.MY(0)+4),fill:'none',stroke:'#222b3c','stroke-width':1.7},g);
+  el('path',{d:'M'+(M.MX(0)-4)+','+(top+9)+' L'+M.MX(0)+','+top+' L'+(M.MX(0)+4)+','+(top+9),fill:'none',stroke:'#222b3c','stroke-width':1.7},g);
+  for(var x=Math.ceil(v.xmin);x<=Math.floor(v.xmax);x++) if(x!==0){
+    line(g,M.MX(x),M.MY(0)-4,M.MX(x),M.MY(0)+4,'#334155',1.3);
+    txt(M.MX(x),M.MY(0)+19,fmt(x),{'text-anchor':'middle','font-size':14,'paint-order':'stroke','stroke':'white','stroke-width':3});
+  }
+  for(var y=Math.ceil(v.ymin);y<=Math.floor(v.ymax);y++) if(y!==0){
+    line(g,M.MX(0)-4,M.MY(y),M.MX(0)+4,M.MY(y),'#334155',1.3);
+    txt(M.MX(0)-9,M.MY(y)+5,fmt(y),{'text-anchor':'end','font-size':14,'paint-order':'stroke','stroke':'white','stroke-width':3});
+  }
+  txt(M.MX(0)-10,M.MY(0)+18,'0',{'text-anchor':'end','font-size':14});
+  txt(r-13,M.MY(0)-10,'x',{'font-style':'italic','font-weight':700});
+  txt(M.MX(0)+10,top+15,'y',{'font-style':'italic','font-weight':700});
+  // The inverse parameterization samples the real domain exactly, including the common endpoint.
+  // Separate exact paths meet at (3/2,0), so no sampled rounding of the cusp.
+  [-1,1].forEach(function(sign){
+    var ymax= sign===1?v.ymax:-v.ymin, path='';
+    for(var j=0;j<=250;j++){
+      var y=sign*ymax*j/250,x=3/(2+Math.abs(y));
+      path+=(j?'L':'M')+M.MX(x)+','+M.MY(y);
+    }
+    el('path',{d:path,fill:'none',stroke:'#244da2','stroke-width':3.2,'stroke-linecap':'round'},g);
+  });
+  el('circle',{cx:M.MX(1.5),cy:M.MY(0),r:3.5,fill:'#244da2'},g);
+  txt(M.MX(1.5)+7,M.MY(0)-10,'(1,5; 0)',{'font-size':13,fill:'#244da2','paint-order':'stroke',stroke:'#fff','stroke-width':4});
+  // The centre of the pencil is in the dynamic layer to remain visible over every line.
+}
+function buildDynamic(g,M){
+  var moving=el('line',{stroke:'#dc384b','stroke-width':2.7,'stroke-linecap':'round'},g);
+  var dots=[];
+  for(var i=0;i<3;i++) dots.push(el('circle',{r:5.4,fill:'#194da7',stroke:'#fff','stroke-width':2,visibility:'hidden'},g));
+  var centre=el('circle',{cx:M.MX(1.5),cy:M.MY(-.5),r:4.4,fill:'#1d2535',stroke:'#fff','stroke-width':1.8},g);
+  var centreLabel=el('text',{x:M.MX(1.5)+9,y:M.MY(-.5)+19,fill:'#1d2535','font-size':15,'font-weight':650,'paint-order':'stroke',stroke:'#fff','stroke-width':4},g);
+  centreLabel.textContent='P(1,5; −0,5)';
+  var tanLabel=el('text',{x:M.MX(1)+10,y:M.MY(1)-11,fill:'#194da7','font-size':15,'font-weight':650,'paint-order':'stroke',stroke:'#fff','stroke-width':4,visibility:'hidden'},g);
+  tanLabel.textContent='K(1; 1)';
+  return {moving:moving,dots:dots,tanLabel:tanLabel};
+}
+function clipped(t){
+  var v=CONFIG.view, pts=[];
+  function add(x,y){
+    if(x>=v.xmin-1e-10&&x<=v.xmax+1e-10&&y>=v.ymin-1e-10&&y<=v.ymax+1e-10
+      &&!pts.some(function(p){return Math.hypot(p[0]-x,p[1]-y)<1e-8;}))pts.push([x,y]);
+  }
+  add(1.5-t*(v.ymin+.5),v.ymin);
+  add(1.5-t*(v.ymax+.5),v.ymax);
+  if(t!==0){add(v.xmin,(1.5-v.xmin)/t-.5);add(v.xmax,(1.5-v.xmax)/t-.5);}
+  return pts;
+}
+function renderFrame(t,s,D,M){
+  var pt=clipped(t),v=CONFIG.view;
+  if(pt.length>=2){
+    D.moving.setAttribute('x1',M.MX(pt[0][0]));D.moving.setAttribute('y1',M.MY(pt[0][1]));
+    D.moving.setAttribute('x2',M.MX(pt[1][0]));D.moving.setAttribute('y2',M.MY(pt[1][1]));
+  }
+  var hidden=0;
+  D.dots.forEach(function(dot,i){
+    var p=s.points[i];
+    if(p&&p.y>=v.ymin&&p.y<=v.ymax){
+      dot.setAttribute('visibility','visible');dot.setAttribute('r',5.4);dot.setAttribute('cx',M.MX(p.x));dot.setAttribute('cy',M.MY(p.y));
+    } else {dot.setAttribute('visibility','hidden');dot.setAttribute('r',0);if(p)hidden++;}
+  });
+  D.tanLabel.setAttribute('visibility',Math.abs(t-1/3)<1e-10?'visible':'hidden');
+  D.tanLabel.textContent=Math.abs(t-1/3)<1e-10?'K(1; 1)':'';
+  var aText=Math.abs(t-1/3)<1e-10?'1/3':fmt(t,3);
+  setText('pVal',aText);
+  setText('equation',t===0?'x = 1,5':'x + ('+aText+')·y = 1,5 − ('+aText+')/2');
+  setText('outside',hidden===0?'Все точки пересечения видны.':(hidden===1?'Одна точка пересечения за пределами видимой области.':hidden+' точки пересечения за пределами видимой области.'));
+  setText('coords',s.points.map(function(p){return '('+fmt(p.x,3)+'; '+fmt(p.y,3)+')';}).join(' · '));
+  return {rAll:String(s.points.length),rUpper:String(s.upper),rLower:String(s.lower)};
+}
+
+/* ══════════════════════════════════════════════════════════
+   C. 引擎区 —— 以下通用，不要改
+   ══════════════════════════════════════════════════════════ */
+var NS = 'http://www.w3.org/2000/svg';
+
+function el(tag, attrs, parent){
+  var n = document.createElementNS(NS, tag);
+  if(attrs){
+    for(var k in attrs){
+      if(Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]);
+    }
+  }
+  if(parent) parent.appendChild(n);
+  return n;
+}
+
+function line(g, x1, y1, x2, y2, stroke, w, dash){
+  var a = { x1:x1, y1:y1, x2:x2, y2:y2, stroke:stroke || '#8e8e93', 'stroke-width': w || 1.5 };
+  if(dash) a['stroke-dasharray'] = dash;
+  return el('line', a, g);
+}
+
+// 映射器
+var V = CONFIG.view;
+var USE_W = V.W - V.padl - V.padr;
+var USE_H = V.H - V.padt - V.padb;
+var RANGE_X = V.xmax - V.xmin;
+var RANGE_Y = V.ymax - V.ymin;
+var SCALE_X = USE_W / RANGE_X;
+var SCALE_Y = USE_H / RANGE_Y;
+// uniform:true → x/y 单位长度一致，图形不变形（左右或上下自动居中留白）
+if(V.uniform){ SCALE_X = SCALE_Y = Math.min(SCALE_X, SCALE_Y); }
+var OFF_X = V.padl + (USE_W - RANGE_X * SCALE_X) / 2;
+var OFF_Y = V.padt + (USE_H - RANGE_Y * SCALE_Y) / 2;
+
+function MX(x){ return OFF_X + (x - V.xmin) * SCALE_X; }
+function MY(y){ return OFF_Y + (V.ymax - y) * SCALE_Y; }
+// 一维数轴便捷别名
+function PX(v){ return MX(v); }
+
+var M = { MX:MX, MY:MY, PX:PX, SCALE_X:SCALE_X, SCALE_Y:SCALE_Y };
+
+// 初始化 head / 题面 / 答案 / 画布尺寸（全部容错，缺节点不中断脚本）
+function setText(id, txt){ var n = document.getElementById(id); if(n) n.textContent = txt; }
+function setHTML(id, html){ var n = document.getElementById(id); if(n) n.innerHTML = html; }
+
+setText('hTitle', CONFIG.title);
+setText('hSub', CONFIG.subtitle);
+setHTML('probBox', CONFIG.problem);
+setHTML('ansBox', CONFIG.answer);
+var svgEl = document.getElementById('svg');
+if(svgEl) svgEl.setAttribute('viewBox', '0 0 ' + V.W + ' ' + V.H);
+setText('pSym', CONFIG.param.sym);
+setText('pUnit', CONFIG.param.unit || '');
+
+var gStatic = document.getElementById('layerStatic');
+var gDynamic = document.getElementById('layerDynamic');
+
+buildStatic(gStatic, M);
+var DYN = buildDynamic(gDynamic, M);
+
+// 读数卡片
+var roNodes = {};
+var roBox = document.getElementById('readoutBox');
+(CONFIG.readouts || []).forEach(function(r){
+  var wrap = document.createElement('div');
+  wrap.className = 'ro';
+  var k = document.createElement('div');
+  k.className = 'k';
+  k.textContent = r.label;
+  var vEl = document.createElement('div');
+  vEl.className = 'v' + (r.cls ? ' ' + r.cls : '');
+  vEl.textContent = '—';
+  wrap.appendChild(k); wrap.appendChild(vEl);
+  roBox.appendChild(wrap);
+  roNodes[r.id] = vEl;
+});
+
+// 滑块
+var P = CONFIG.param;
+var slider = document.getElementById('slider');
+slider.min = P.min; slider.max = P.max; slider.step = P.step; slider.value = P.start;
+var pVal = document.getElementById('pVal');
+
+var lastState = null, currentT = P.start;
+function render(t){
+  currentT=t;
+  var s = stateAt(t);
+  lastState = s;
+  pVal.textContent = (Number.isInteger(t) ? t.toFixed(1) : String(t));
+  var out = renderFrame(t, s, DYN, M) || {};
+  for(var id in out){
+    if(Object.prototype.hasOwnProperty.call(out, id) && roNodes[id]){
+      roNodes[id].textContent = out[id];
+    }
+  }
+}
+
+function curT(){ return parseFloat(slider.value); }
+
+function setT(v){
+  v = Math.max(P.min, Math.min(P.max, +v));
+  slider.value = v;
+  render(v);
+}
+
+// 跳转按钮
+(function(){
+  var box = document.getElementById('jumps');
+  (CONFIG.jumps || []).forEach(function(j){
+    var b = document.createElement('button');
+    b.className = (j.value === P.min) ? '' : 'hit';
+    b.textContent = j.label;
+    b.addEventListener('click', function(){ stopPlay(); setT(j.value); });
+    box.appendChild(b);
+  });
+})();
+
+// Воспроизвести
+var playBtn = document.getElementById('play');
+var raf = null, lastTs = null, playing = false;
+
+function tick(ts){
+  if(!playing) return;
+  if(lastTs === null) lastTs = ts;
+  var dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  var nt = currentT + dt * CONFIG.playSpeed;
+  if(nt >= P.max){ setT(P.max); stopPlay(); return; }
+  setT(nt);
+  raf = requestAnimationFrame(tick);
+}
+function stopPlay(){
+  playing = false;
+  if(raf){ cancelAnimationFrame(raf); raf = null; }
+  lastTs = null;
+  playBtn.textContent = 'Воспроизвести';
+}
+playBtn.addEventListener('click', function(){
+  if(playing){ stopPlay(); return; }
+  if(curT() >= P.max - 1e-9) setT(P.min);
+  playing = true;
+  lastTs = null;
+  playBtn.textContent = 'Пауза';
+  raf = requestAnimationFrame(tick);
+});
+
+// 手动拖动
+slider.addEventListener('input', function(){ stopPlay(); render(curT()); });
+
+// 键盘微调
+document.addEventListener('keydown', function(e){
+  if(e.key === 'ArrowLeft'){ stopPlay(); setT(currentT - P.step * 2); e.preventDefault(); }
+  if(e.key === 'ArrowRight'){ stopPlay(); setT(currentT + P.step * 2); e.preventDefault(); }
+  if(e.key === ' ' && e.target.tagName !== 'BUTTON'){ playBtn.click(); e.preventDefault(); }
+});
+
+// 首帧
+setT(P.start);
+
+})();
+</script>
+</body>
+</html>
